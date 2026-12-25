@@ -405,8 +405,17 @@ wait_bootstrap() {
     info "Ожидаю подключения Snowflake..."
 
     ELAPSED=0
+    LAST_BOOTSTRAP=""
 
     while [ "$ELAPSED" -lt "$BOOTSTRAP_TIMEOUT" ]; do
+
+        # Tor пишет Bootstrap в отдельный tor.log. Передаём только новую
+        # последнюю строку в tmux, чтобы GUI мог показать реальный прогресс.
+        BOOTSTRAP_LINE="$(grep -E 'Bootstrapped [0-9]+%' "$LOG_FILE" 2>/dev/null | tail -n 1 || true)"
+        if [ -n "$BOOTSTRAP_LINE" ] && [ "$BOOTSTRAP_LINE" != "$LAST_BOOTSTRAP" ]; then
+            info "$BOOTSTRAP_LINE"
+            LAST_BOOTSTRAP="$BOOTSTRAP_LINE"
+        fi
 
         if grep -Eq 'Address already in use|Failed to bind one of the listener ports' "$LOG_FILE"; then
             error "Tor не смог открыть SOCKS-порт $SOCKS_HOST:$SOCKS_PORT: порт занят."
