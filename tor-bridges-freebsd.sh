@@ -109,6 +109,9 @@ if [ "${1:-}" != "--inside-tmux" ]; then
             -s "$TMUX_SESSION" \
             "$TMUX_COMMAND"
 
+        # Сохраняем вывод даже при ошибке запуска, чтобы GUI мог показать причину.
+        "$TMUX_BIN" set-option -t "$TMUX_SESSION" remain-on-exit on 2>/dev/null || true
+
         info "Tor Snowflake запущен в фоне."
         echo "Подключение:"
         echo "tmux attach -t $TMUX_SESSION"
@@ -310,8 +313,11 @@ stop_tor() {
         fi
     fi
 
+    if [ -n "${TOR_PID:-}" ] && [ -f "$PID_FILE" ] && [ "$(cat "$PID_FILE" 2>/dev/null || true)" = "$TOR_PID" ]; then
+        rm -f "$PID_FILE"
+    fi
+
     TOR_PID=""
-    rm -f "$PID_FILE"
 }
 
 cleanup() {
@@ -346,16 +352,40 @@ check_proxy() {
 # ============================================================
 
 start_tor() {
-    info "Запускаю Tor..."
+    # Не запускаем второй Tor, если SOCKS-порт уже занят.
+    # Чужие процессы не завершаем: сообщаем PID/команду и выходим.
+    PORT_INFO="$(sockstat -4 -l -p "$SOCKS_PORT" 2>/dev/null || true)"
+    PORT_USERS="$(printf '%s\n' "$PORT_INFO" | awk 'NR > 1 && NF { print }')"
 
+    if [ -n "$PORT_USERS" ]; then
+        error "Порт $SOCKS_HOST:$SOCKS_PORT уже занят. Новый Tor запускать нельзя."
+        printf '%s\n' "$PORT_INFO"
+        error "Останови именно этот экземпляр Tor или освободи порт, затем запусти приложение снова."
+        return 1
+    fi
+
+    # PID-файл мог остаться после аварийного завершения. Не используем
+    # его для отправки сигналов: управляем только дочерним процессом ниже.
+    rm -f "$PID_FILE"
+    info "Запускаю Tor..."
     : > "$LOG_FILE"
 
     "$TOR_BIN" -f "$TORRC" >> "$LOG_FILE" 2>&1 &
     TOR_PID=$!
-
-    echo "$TOR_PID" > "$PID_FILE"
+    printf '%s\n' "$TOR_PID" > "$PID_FILE"
 
     info "Tor PID: $TOR_PID"
+
+    # Даём Tor время открыть listener и сразу выявляем bind-конфликт.
+    sleep 2
+    if ! kill -0 "$TOR_PID" 2>/dev/null; then
+        wait "$TOR_PID" 2>/dev/null || true
+        TOR_PID=""
+        rm -f "$PID_FILE"
+        error "Tor завершился сразу после запуска. Последние строки журнала:"
+        tail -n 20 "$LOG_FILE" >&2 || true
+        return 1
+    fi
 }
 
 # ============================================================
@@ -369,8 +399,14 @@ wait_bootstrap() {
 
     while [ "$ELAPSED" -lt "$BOOTSTRAP_TIMEOUT" ]; do
 
+        if grep -Eq 'Address already in use|Failed to bind one of the listener ports' "$LOG_FILE"; then
+            error "Tor не смог открыть SOCKS-порт $SOCKS_HOST:$SOCKS_PORT: порт занят."
+            return 2
+        fi
+
         if ! kill -0 "$TOR_PID" 2>/dev/null; then
             error "Процесс Tor завершился."
+            tail -n 20 "$LOG_FILE" >&2 || true
             return 1
         fi
 
@@ -397,10 +433,20 @@ echo
 
 while :; do
 
-    start_tor
+    if ! start_tor; then
+        error "Запуск остановлен. Исправь причину ошибки и запусти приложение снова."
+        exit 1
+    fi
 
-    if ! wait_bootstrap; then
+    if wait_bootstrap; then
+        BOOTSTRAP_RESULT=0
+    else
+        BOOTSTRAP_RESULT=$?
         stop_tor
+        if [ "$BOOTSTRAP_RESULT" -eq 2 ]; then
+            error "Обнаружен конфликт SOCKS-порта. Автоматические повторы отключены."
+            exit 1
+        fi
         warn "Повторный запуск через 15 секунд..."
         sleep 15
         continue

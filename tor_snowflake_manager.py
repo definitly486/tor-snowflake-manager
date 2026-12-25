@@ -132,15 +132,23 @@ class Manager:
             self.write_log("Установи зависимости согласно README.")
             return
         try:
-            result = self.run([tmux, "capture-pane", "-p", "-J", "-S", "-1000", "-t", SESSION])
-            self.alive = result.returncode == 0
-            if self.alive:
-                if not self.seen_alive:
+            panes = self.run([tmux, "list-panes", "-t", SESSION, "-F", "#{pane_dead}"])
+            session_exists = panes.returncode == 0
+            pane_is_alive = session_exists and any(x.strip() == "0" for x in panes.stdout.splitlines())
+            # Capture even a dead pane: remain-on-exit keeps the startup error visible.
+            result = self.run([tmux, "capture-pane", "-p", "-J", "-S", "-1000", "-t", SESSION]) if session_exists else None
+            self.alive = bool(pane_is_alive and result and result.returncode == 0)
+            if result and result.returncode == 0:
+                if self.alive and not self.seen_alive:
                     self.percent.set(0)
-                self.seen_alive = True
+                self.seen_alive = self.alive
                 data = ANSI.sub("", result.stdout)
                 self.write_log(data)
-                self.parse(data)
+                if self.alive:
+                    self.parse(data)
+                else:
+                    self.percent.set(0)
+                    self.status.set("Остановлен — последняя ошибка сохранена в журнале")
             else:
                 self.seen_alive = False
                 self.percent.set(0)
