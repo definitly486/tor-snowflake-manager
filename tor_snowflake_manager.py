@@ -214,42 +214,46 @@ class Manager:
             return
 
         def task():
-            # Получаем PID управляющего shell в tmux-pane и завершаем именно его.
-            pane = self.run([
-                tmux, "list-panes", "-t", SESSION,
-                "-F", "#{pane_pid}"
-            ])
-            if pane.returncode or not pane.stdout.strip():
-                return pane.stderr or "Не удалось определить PID управляющего процесса tmux."
+            # Ctrl+C отправляется в foreground process group tmux-pane.
+            # Shell-скрипт обрабатывает SIGINT через trap и выполняет cleanup,
+            # который завершает только запущенный им дочерний процесс Tor.
+            sent = self.run([
+                tmux, "send-keys", "-t", SESSION, "C-c"
+            ], timeout=5)
+            if sent.returncode:
+                return sent.stderr or "Не удалось отправить Ctrl+C в сессию Tor Snowflake."
 
-            try:
-                supervisor_pid = int(pane.stdout.splitlines()[0].strip())
-            except ValueError:
-                return "tmux вернул некорректный PID управляющего процесса."
-
-            try:
-                os.kill(supervisor_pid, 15)  # SIGTERM: shell выполнит EXIT trap.
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                return "Нет прав для остановки управляющего процесса."
-
-            # Ждём завершения shell. Его EXIT trap отправляет SIGTERM своему Tor.
-            for _ in range(20):
+            # remain-on-exit может сохранять мёртвую pane, поэтому проверяем
+            # pane_dead, а не наличие самой tmux-сессии.
+            for _ in range(45):
                 time.sleep(1)
-                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
-                if check.returncode:
-                    return None
+                pane = self.run([
+                    tmux, "list-panes", "-t", SESSION,
+                    "-F", "#{pane_dead}"
+                ], timeout=3)
+                if pane.returncode or all(x.strip() == "1" for x in pane.stdout.splitlines()):
+                    port = self.run([
+                        "sockstat", "-4", "-l", "-p", "19050"
+                    ], timeout=5)
+                    if port.returncode == 0:
+                        listeners = [
+                            line for line in port.stdout.splitlines()[1:]
+                            if line.strip()
+                        ]
+                        if not listeners:
+                            return None
+                        return (
+                            "Скрипт завершился, но порт 127.0.0.1:19050 всё ещё занят. "
+                            "Tor не подтверждённо остановлен; другие процессы не завершались. "
+                            "Проверь ~/.local/share/tor-snowflake/tor.log и sockstat."
+                        )
+                    return "Не удалось проверить SOCKS-порт после остановки."
 
-            # Резервно закрываем только нашу сессию, если shell не завершился.
-            closed = self.run([tmux, "kill-session", "-t", SESSION], timeout=5)
-            if closed.returncode:
-                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
-                if check.returncode:
-                    return None
-                return closed.stderr or "Не удалось закрыть сессию Tor Snowflake."
-
-            return "Управляющая сессия закрыта принудительно. Проверь tor.log, PID-файл и порт 19050: остановка Tor не подтверждена."
+            return (
+                "Скрипт не завершился за 45 секунд. "
+                "tmux-сессия оставлена работать, чтобы не осиротить Tor. "
+                "Проверь журнал: ~/.local/share/tor-snowflake/tor.log."
+            )
 
         self.async_run(task)
 
