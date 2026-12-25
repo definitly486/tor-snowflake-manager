@@ -295,20 +295,20 @@ TOR_PID=""
 stop_tor() {
     if [ -n "${TOR_PID:-}" ]; then
         if kill -0 "$TOR_PID" 2>/dev/null; then
-            info "Останавливаю Tor..."
-
-            kill "$TOR_PID" 2>/dev/null || true
+            info "Останавливаю принадлежащий этой сессии Tor (PID $TOR_PID)..."
+            kill -TERM "$TOR_PID" 2>/dev/null || true
 
             COUNT=0
-            while kill -0 "$TOR_PID" 2>/dev/null && [ "$COUNT" -lt 5 ]; do
+            while kill -0 "$TOR_PID" 2>/dev/null && [ "$COUNT" -lt 10 ]; do
                 sleep 1
                 COUNT=$((COUNT + 1))
             done
 
+            # SIGKILL отправляется только PID, запущенному этим скриптом.
             if kill -0 "$TOR_PID" 2>/dev/null; then
-                kill -9 "$TOR_PID" 2>/dev/null || true
+                warn "Tor не завершился штатно; отправляю SIGKILL своему процессу."
+                kill -KILL "$TOR_PID" 2>/dev/null || true
             fi
-
             wait "$TOR_PID" 2>/dev/null || true
         fi
     fi
@@ -316,8 +316,8 @@ stop_tor() {
     if [ -n "${TOR_PID:-}" ] && [ -f "$PID_FILE" ] && [ "$(cat "$PID_FILE" 2>/dev/null || true)" = "$TOR_PID" ]; then
         rm -f "$PID_FILE"
     fi
-
     TOR_PID=""
+    info "Tor остановлен."
 }
 
 cleanup() {

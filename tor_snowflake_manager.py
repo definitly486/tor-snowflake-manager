@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import threading
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk, messagebox
@@ -206,17 +207,45 @@ class Manager:
     def stop(self):
         tmux = shutil.which("tmux")
         if not tmux:
+            messagebox.showerror("Ошибка", "Не установлен tmux.")
             return
+        if not self.alive:
+            self.poll()
+            return
+
         def task():
             exists = self.run([tmux, "has-session", "-t", SESSION])
             if exists.returncode:
                 return None
-            # Deliver SIGINT through the terminal to the shell supervisor,
-            # allowing its EXIT trap to terminate its child Tor process.
-            result = self.run([tmux, "send-keys", "-t", SESSION, "C-c"])
-            if result.returncode:
-                return result.stderr
-            return None
+
+            # SIGINT просит управляющий shell выполнить EXIT trap и остановить Tor.
+            sent = self.run([tmux, "send-keys", "-t", SESSION, "C-c"])
+            if sent.returncode:
+                return sent.stderr or "Не удалось отправить команду остановки в tmux."
+
+            # Ждём штатного завершения shell и дочернего Tor.
+            for _ in range(15):
+                time.sleep(1)
+                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
+                if check.returncode:
+                    return None
+
+            # Резервный путь: закрытие только нашей tmux-сессии посылает SIGHUP
+            # оболочке; EXIT trap завершает принадлежащий ей процесс Tor.
+            closed = self.run([tmux, "kill-session", "-t", SESSION], timeout=5)
+            if closed.returncode:
+                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
+                if check.returncode:
+                    return None
+                return closed.stderr or "Не удалось закрыть сессию Tor Snowflake."
+
+            for _ in range(10):
+                time.sleep(1)
+                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
+                if check.returncode:
+                    return None
+            return "Сессия tmux закрыта, но остановка не подтверждена. Проверь tor.log и PID-файл."
+
         self.async_run(task)
 
     def copy(self):
