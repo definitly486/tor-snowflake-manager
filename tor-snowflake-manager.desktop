@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Tor Snowflake Manager
+GenericName=Tor Connection Manager
+Comment=Manage Tor Snowflake on FreeBSD
+Exec=/usr/local/bin/tor-snowflake-manager
+Icon=tor-snowflake-manager
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true
