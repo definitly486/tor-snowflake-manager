@@ -214,24 +214,34 @@ class Manager:
             return
 
         def task():
-            exists = self.run([tmux, "has-session", "-t", SESSION])
-            if exists.returncode:
-                return None
+            # Получаем PID управляющего shell в tmux-pane и завершаем именно его.
+            pane = self.run([
+                tmux, "list-panes", "-t", SESSION,
+                "-F", "#{pane_pid}"
+            ])
+            if pane.returncode or not pane.stdout.strip():
+                return pane.stderr or "Не удалось определить PID управляющего процесса tmux."
 
-            # SIGINT просит управляющий shell выполнить EXIT trap и остановить Tor.
-            sent = self.run([tmux, "send-keys", "-t", SESSION, "C-c"])
-            if sent.returncode:
-                return sent.stderr or "Не удалось отправить команду остановки в tmux."
+            try:
+                supervisor_pid = int(pane.stdout.splitlines()[0].strip())
+            except ValueError:
+                return "tmux вернул некорректный PID управляющего процесса."
 
-            # Ждём штатного завершения shell и дочернего Tor.
-            for _ in range(15):
+            try:
+                os.kill(supervisor_pid, 15)  # SIGTERM: shell выполнит EXIT trap.
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                return "Нет прав для остановки управляющего процесса."
+
+            # Ждём завершения shell. Его EXIT trap отправляет SIGTERM своему Tor.
+            for _ in range(20):
                 time.sleep(1)
                 check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
                 if check.returncode:
                     return None
 
-            # Резервный путь: закрытие только нашей tmux-сессии посылает SIGHUP
-            # оболочке; EXIT trap завершает принадлежащий ей процесс Tor.
+            # Резервно закрываем только нашу сессию, если shell не завершился.
             closed = self.run([tmux, "kill-session", "-t", SESSION], timeout=5)
             if closed.returncode:
                 check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
@@ -239,12 +249,7 @@ class Manager:
                     return None
                 return closed.stderr or "Не удалось закрыть сессию Tor Snowflake."
 
-            for _ in range(10):
-                time.sleep(1)
-                check = self.run([tmux, "has-session", "-t", SESSION], timeout=3)
-                if check.returncode:
-                    return None
-            return "Сессия tmux закрыта, но остановка не подтверждена. Проверь tor.log и PID-файл."
+            return "Управляющая сессия закрыта принудительно. Проверь tor.log, PID-файл и порт 19050: остановка Tor не подтверждена."
 
         self.async_run(task)
 

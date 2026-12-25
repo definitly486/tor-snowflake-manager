@@ -299,16 +299,25 @@ stop_tor() {
             kill -TERM "$TOR_PID" 2>/dev/null || true
 
             COUNT=0
-            while kill -0 "$TOR_PID" 2>/dev/null && [ "$COUNT" -lt 10 ]; do
+            while [ "$COUNT" -lt 10 ]; do
+                # На FreeBSD завершившийся дочерний процесс может оставаться
+                # zombie до wait; состояние Z означает, что Tor уже завершился.
+                PROC_STATE="$(ps -o state= -p "$TOR_PID" 2>/dev/null | tr -d '[:space:]' || true)"
+                case "$PROC_STATE" in
+                    ""|Z|Z*) break ;;
+                esac
                 sleep 1
                 COUNT=$((COUNT + 1))
             done
 
-            # SIGKILL отправляется только PID, запущенному этим скриптом.
-            if kill -0 "$TOR_PID" 2>/dev/null; then
-                warn "Tor не завершился штатно; отправляю SIGKILL своему процессу."
-                kill -KILL "$TOR_PID" 2>/dev/null || true
-            fi
+            PROC_STATE="$(ps -o state= -p "$TOR_PID" 2>/dev/null | tr -d '[:space:]' || true)"
+            case "$PROC_STATE" in
+                ""|Z|Z*) ;;
+                *)
+                    warn "Tor не завершился штатно; отправляю SIGKILL только своему дочернему процессу."
+                    kill -KILL "$TOR_PID" 2>/dev/null || true
+                    ;;
+            esac
             wait "$TOR_PID" 2>/dev/null || true
         fi
     fi
