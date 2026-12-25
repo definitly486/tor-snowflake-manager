@@ -15,7 +15,7 @@ SESSION = "tor-snowflake"
 SOCKS = "127.0.0.1:19050"
 ENGINE = Path(__file__).resolve().with_name("tor-bridges-freebsd.sh")
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
-BOOT = re.compile(r"Bootstrapped\s+(\d+)%")
+BOOT = re.compile(r"Bootstrapped\s+(\d+)%\s*(?:\(([^)]+)\))?")
 
 class Manager:
     def __init__(self, root):
@@ -111,9 +111,13 @@ class Manager:
         # Start from the latest Tor process, not an older bootstrap.
         last_start = max((i for i,x in enumerate(lines) if "Запускаю Tor" in x), default=-1)
         recent = lines[last_start:] if last_start >= 0 else lines
-        values = [int(m.group(1)) for m in BOOT.finditer("\n".join(recent))]
-        if values:
-            self.percent.set(values[-1])
+        matches = list(BOOT.finditer("\n".join(recent)))
+        if matches:
+            latest = matches[-1]
+            self.percent.set(int(latest.group(1)))
+            self.bootstrap_stage = latest.group(2) or ""
+        else:
+            self.bootstrap_stage = ""
         if any("Подключение через Tor успешно" in x or "Tor работает. SOCKS5 доступен" in x for x in recent):
             self.status.set("Подключено — выход через Tor подтверждён")
         elif any("Проверка соединения не удалась" in x for x in recent):
@@ -122,6 +126,9 @@ class Manager:
             self.status.set("Ожидание повторного подключения")
         elif self.percent.get() == 100:
             self.status.set("Bootstrap 100% — проверка выхода через Tor")
+        elif self.percent.get() > 0:
+            stage = f" ({self.bootstrap_stage})" if self.bootstrap_stage else ""
+            self.status.set(f"Подключение Tor: {self.percent.get()}%{stage}")
         else:
             self.status.set("Подключение / подготовка Snowflake…")
 
