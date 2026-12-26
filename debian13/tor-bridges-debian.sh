@@ -364,7 +364,7 @@ start_tor() {
     # Не запускаем второй Tor, если SOCKS-порт уже занят.
     # Чужие процессы не завершаем: сообщаем PID/команду и выходим.
     PORT_INFO="$(ss -H -ltnp "sport = :$SOCKS_PORT" 2>/dev/null || true)"
-    PORT_USERS="$(printf '%s\n' "$PORT_INFO" | awk 'NR > 1 && NF { print }')"
+    PORT_USERS="$PORT_INFO"
 
     if [ -n "$PORT_USERS" ]; then
         error "Порт $SOCKS_HOST:$SOCKS_PORT уже занят. Новый Tor запускать нельзя."
