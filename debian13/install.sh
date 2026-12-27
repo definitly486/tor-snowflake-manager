@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+sudo apt install -y python3 python3-tk tor tmux curl git golang-go iproute2
 cd "$(dirname "$0")"
 base="${PREFIX:-/usr}"
 [ "$(id -u)" -eq 0 ] || { echo 'Run: sudo sh install.sh' >&2; exit 1; }
