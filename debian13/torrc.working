@@ -1,0 +1,11 @@
+UseBridges 1
+
+ClientTransportPlugin snowflake exec /home/definitly/.local/share/tor-snowflake/pluggable_transports/snowflake-client -log snowflake-client.log -log-to-state-dir
+
+Bridge snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 url=https://1098762253.rsc.cdn77.org front=www.phpmyadmin.net ice=stun:stun.bethesda.net:3478 utls-imitate=hellorandomizedalpn
+
+DataDirectory /home/definitly/.local/share/tor-snowflake/data
+SocksPort 127.0.0.1:19050
+SafeLogging 1
+RunAsDaemon 0
+Log info stdout
