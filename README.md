@@ -1,55 +1,46 @@
-# Tor Snowflake Manager — FreeBSD
+# Tor Snowflake Manager — Debian 13
 
-Python/Tkinter GUI + исходный POSIX shell-движок.
+Python 3/Tkinter GUI + POSIX shell engine. The original FreeBSD version remains in the repository root; this directory contains the Debian 13 port.
 
-## Установка
-Скопируйте оба файла программы в один каталог. Права root приложению не нужны.
-
-```sh
-doas pkg install python311 py311-tkinter tor tmux curl
-```
-
-Версии Python и tkinter в репозитории FreeBSD могут отличаться; используйте совпадающую пару пакетов. Для сборки Snowflake из исходников также нужны `git` и `go`. Для системного режима установите пакет, предоставляющий `snowflake-client`, если он ещё не установлен.
-
-## Запуск
-```sh
-python3 tor_snowflake_manager.py
-```
-
-Нужна активная графическая сессия FreeBSD.
-
-## Управление
-- Выберите режим клиента и нажмите «Подключить».
-- Если живая сессия уже есть, GUI подключится к её выводу автоматически.
-- «Остановить» отправляет Ctrl+C в tmux; shell-движок завершает свой Tor через ловушку EXIT.
-- Закрытие окна оставляет tmux-сессию работать.
-- Повторный запуск GUI покажет существующую сессию.
-- Адрес SOCKS5: 127.0.0.1:19050.
-
-## Логи и конфигурация
-- ~/.config/tor-snowflake/torrc
-- ~/.config/tor-snowflake/torrc.working
-- ~/.local/share/tor-snowflake/tor.log
-- tmux attach -t tor-snowflake (ручной просмотр)
-
-## Примечания
-Сетевой алгоритм и настройки моста взяты без изменений из приложенного скрипта. GUI показывает вывод управляющего скрипта, а не поток всех строк tor.log. Проверка Bootstrap и состояния зависит от сообщений в tmux. Сетевое подключение, установка пакетов и работа tmux не проверены на реальном FreeBSD. Это обёртка, не переписывание сетевого алгоритма на Python.
-
-## Установка ярлыка и иконки
+## Dependencies
 
 ```sh
-doas sh install.sh
+sudo apt update
+sudo apt install python3 python3-tk tor tmux curl git golang-go iproute2
 ```
 
-Приложение появится в меню Network. Запускайте ярлык обычным пользователем. Установщик копирует программу, SVG-иконку и desktop-файл в /usr/local.
+Mode 2 also requires a package providing `snowflake-client` if available in your configured repositories. Mode 1 builds it from upstream source and requires Git and Go.
 
+## Install
 
-### Иконка окна
+```sh
+sudo sh install.sh
+```
 
-PNG-иконка устанавливается вместе с приложением и загружается Tkinter через `iconphoto`; SVG остаётся для меню рабочего стола. После обновления переустанови приложение через `doas sh install.sh`.
+Root is needed only for installation. Run the GUI as your regular desktop user.
 
-## Защита от повторного запуска Tor
+## Run
 
-Перед запуском управляющий скрипт проверяет TCP-порт `127.0.0.1:19050` через `sockstat`. Если порт занят, новый экземпляр Tor не запускается: в журнал выводится владелец listener, а автоматические повторы прекращаются. Программа не использует `killall` и не завершает сторонние процессы Tor.
+```sh
+tor-snowflake-manager
+```
 
-После запуска проверяется, что процесс Tor остался активен. Устаревший `tor.pid` удаляется как файл состояния; PID из него не используется для отправки сигналов. Останавливается только процесс Tor, который был запущен текущим управляющим скриптом.
+A graphical desktop session is required.
+
+## Controls
+
+- Choose the Snowflake client mode and press **Подключить**.
+- The GUI attaches to an existing `tor-snowflake` tmux session instead of starting a duplicate.
+- Tor Bootstrap progress is shown in the progress bar.
+- **Остановить** sends Ctrl+C to the managed tmux session. The engine stops only the Tor process it started.
+- Closing the GUI leaves tmux running; reopening the GUI reconnects to it.
+- SOCKS5: `127.0.0.1:19050`.
+
+## Files
+
+- `~/.config/tor-snowflake/torrc`
+- `~/.config/tor-snowflake/torrc.working`
+- `~/.local/share/tor-snowflake/tor.log`
+- Manual session view: `tmux attach -t tor-snowflake`
+
+The Debian engine uses `ss` (from `iproute2`) to detect an occupied SOCKS port. It does not kill unrelated Tor processes. Network behavior still needs validation on a Debian 13 host.

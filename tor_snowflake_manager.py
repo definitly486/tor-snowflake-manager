@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tor Snowflake Manager — FreeBSD."""
+"""Tor Snowflake Manager — Debian 13."""
 import os
 import re
 import shlex
@@ -13,7 +13,7 @@ from tkinter import ttk, messagebox
 
 SESSION = "tor-snowflake"
 SOCKS = "127.0.0.1:19050"
-ENGINE = Path(__file__).resolve().with_name("tor-bridges-freebsd.sh")
+ENGINE = Path(__file__).resolve().with_name("tor-bridges-debian.sh")
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 BOOT = re.compile(r"Bootstrapped\s+(\d+)%\s*(?:\(([^)]+)\))?")
 
@@ -36,7 +36,7 @@ class Manager:
         main = ttk.Frame(root, padding=14)
         main.pack(fill="both", expand=True)
         ttk.Label(main, text="Tor Snowflake Manager", font=("TkDefaultFont", 19, "bold")).pack(anchor="w")
-        ttk.Label(main, text="FreeBSD • управление через tmux").pack(anchor="w")
+        ttk.Label(main, text="Debian 13 • управление через tmux").pack(anchor="w")
         box = ttk.LabelFrame(main, text="Состояние подключения", padding=12)
         box.pack(fill="x", pady=12)
         ttk.Label(box, textvariable=self.status, font=("TkDefaultFont", 13, "bold")).pack(anchor="w")
@@ -73,7 +73,7 @@ class Manager:
         """Set the application/window-manager icon using the installed PNG."""
         candidates = [
             Path(__file__).resolve().with_name("tor-snowflake-manager.png"),
-            Path("/usr/local/share/pixmaps/tor-snowflake-manager.png"),
+            Path("/usr/share/pixmaps/tor-snowflake-manager.png"),
         ]
         for icon_path in candidates:
             try:
@@ -240,11 +240,11 @@ class Manager:
                 ], timeout=3)
                 if pane.returncode or all(x.strip() == "1" for x in pane.stdout.splitlines()):
                     port = self.run([
-                        "sockstat", "-4", "-l", "-p", "19050"
+                        "ss", "-H", "-ltnp", "sport", "=", ":19050"
                     ], timeout=5)
                     if port.returncode == 0:
                         listeners = [
-                            line for line in port.stdout.splitlines()[1:]
+                            line for line in port.stdout.splitlines()
                             if line.strip()
                         ]
                         if not listeners:

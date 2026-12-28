@@ -1,10 +1,11 @@
 #!/bin/sh
 set -eu
+sudo apt install -y python3 python3-tk tor tmux curl git golang-go iproute2
 cd "$(dirname "$0")"
-base="${PREFIX:-/usr/local}"
-[ "$(id -u)" -eq 0 ] || { echo 'Run: doas sh install.sh' >&2; exit 1; }
+base="${PREFIX:-/usr}"
+[ "$(id -u)" -eq 0 ] || { echo 'Run: sudo sh install.sh' >&2; exit 1; }
 install -d "$base/bin" "$base/libexec/tor-snowflake-manager" "$base/share/applications" "$base/share/icons/hicolor/scalable/apps"
-install -m 755 tor_snowflake_manager.py tor-bridges-freebsd.sh "$base/libexec/tor-snowflake-manager/"
+install -m 755 tor_snowflake_manager.py tor-bridges-debian.sh "$base/libexec/tor-snowflake-manager/"
 install -m 644 tor-snowflake-manager.svg "$base/share/icons/hicolor/scalable/apps/"
 install -m 644 tor-snowflake-manager.png "$base/libexec/tor-snowflake-manager/"
 install -d "$base/share/pixmaps"
